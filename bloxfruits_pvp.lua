@@ -209,7 +209,8 @@ do
         getgenv().__BF_KEY_EXPIRES_AT = KeyExpiresAt
         getgenv().__BF_KEY_SERVER_OFFSET = KeyServerOffset
     end
-    task.spawn(function()
+    local LastQuestTick = 0
+task.spawn(function()
         task.wait(0.8)
         local commF = remotes and remotes:FindFirstChild("CommF_")
         while not LocalPlayer.Team do
@@ -2101,11 +2102,16 @@ local function FlyStepTo(destPos, dt)
     root.AssemblyLinearVelocity = Vector3.zero
     root.AssemblyAngularVelocity = Vector3.zero
 
-    -- High-altitude cruise when far so we fly OVER islands/walls/water without getting stuck
+    -- Rescue if ever clipped below sea level / underground
+    if root.Position.Y < 5 then
+        root.CFrame = CFrame.new(root.Position.X, math.max(destPos.Y + 120, 260), root.Position.Z) * root.CFrame.Rotation
+    end
+
+    -- High-altitude cruise when far so we fly OVER Hydra/Sea3 mountains without getting stuck
     local horizDist = Vector2.new(destPos.X - root.Position.X, destPos.Z - root.Position.Z).Magnitude
     local targetPoint = destPos
-    if horizDist > 90 then
-        local cruiseY = math.max(destPos.Y + 160, 240)
+    if horizDist > 85 then
+        local cruiseY = math.max(destPos.Y + 280, 460)
         if root.Position.Y < cruiseY - 20 then
             targetPoint = Vector3.new(root.Position.X, cruiseY, root.Position.Z)
         else
@@ -2207,6 +2213,7 @@ local function CheckAutoSeaTravel(now)
     return false
 end
 
+local LastQuestTick = 0
 task.spawn(function()
     local lastStep = os.clock()
     while not State.Unloaded do
@@ -2284,12 +2291,12 @@ task.spawn(function()
 
                     if State.AutoFarmLevel and not hasQuest then
                         local arrived = FlyStepTo(q.QPos + Vector3.new(0, 4, 0), dt)
-                        if arrived then
+                        if arrived and (now - LastQuestTick) > 0.6 then
+                            LastQuestTick = now
                             local comm = GetCommRemote()
                             if comm then
                                 pcall(function() comm:InvokeServer("StartQuest", q.Q, q.L) end)
                             end
-                            task.wait(0.25)
                         end
                     else
                         local targetMobName = State.AutoFarmLevel and q.Mob or nil
