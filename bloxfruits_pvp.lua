@@ -49,45 +49,58 @@ do
     end
 
     -- ========================================================================
-    -- 0. KEY SYSTEM (Checks getgenv().Key first; prompts if missing/invalid)
+    -- 0. KEY SYSTEM (Online HWID-locked verification: 1 Key = 1 Device)
     -- ========================================================================
-    local ValidKeys = {
-        ["BF-PVP-2026"] = true,
-        ["VIP-MOBILE-PC"] = true,
-    }
-
+    local DefaultKeyServer = "https://script-pvp-roblox.onrender.com"
     local KeyExpiresAt = nil -- nil = Lifetime, number = unix timestamp
     local KeyServerOffset = 0
 
+    local function GetDeviceHWID()
+        local hwid = ""
+        if typeof(gethwid) == "function" then
+            pcall(function() hwid = tostring(gethwid() or "") end)
+        end
+        if hwid == "" then
+            pcall(function()
+                hwid = tostring(game:GetService("RbxAnalyticsService"):GetClientId() or "")
+            end)
+        end
+        return hwid
+    end
+
     local function IsValidKey(k)
         if type(k) ~= "string" or k == "" then return false end
-        if ValidKeys[k] == true then
-            KeyExpiresAt = nil
+        local serverUrl = (typeof(getgenv) == "function" and getgenv().KeyServerUrl) or DefaultKeyServer
+        local hwid = GetDeviceHWID()
+        if hwid == "" then return false end
+
+        local ok, res = pcall(function()
+            local HttpService = game:GetService("HttpService")
+            local raw = game:HttpGet(
+                serverUrl .. "/api/verify?key=" .. HttpService:UrlEncode(k) .. "&hwid=" .. HttpService:UrlEncode(hwid)
+            )
+            return HttpService:JSONDecode(raw)
+        end)
+        if ok and type(res) == "table" and res.valid == true then
+            KeyExpiresAt = res.expires_at
+            if type(res.server_time) == "number" then
+                KeyServerOffset = res.server_time - os.time()
+            end
+            if typeof(writefile) == "function" then
+                pcall(writefile, "bf_pvp_key.txt", k)
+            end
             return true
-        end
-        local serverUrl = typeof(getgenv) == "function" and getgenv().KeyServerUrl
-        if type(serverUrl) == "string" and serverUrl ~= "" then
-            local hwid = ""
-            if typeof(gethwid) == "function" then
-                pcall(function() hwid = gethwid() end)
-            end
-            local ok, res = pcall(function()
-                local HttpService = game:GetService("HttpService")
-                local raw = game:HttpGet(serverUrl .. "/api/verify?key=" .. HttpService:UrlEncode(k) .. "&hwid=" .. HttpService:UrlEncode(hwid))
-                return HttpService:JSONDecode(raw)
-            end)
-            if ok and type(res) == "table" and res.valid == true then
-                KeyExpiresAt = res.expires_at
-                if type(res.server_time) == "number" then
-                    KeyServerOffset = res.server_time - os.time()
-                end
-                return true
-            end
         end
         return false
     end
 
     local providedKey = (typeof(getgenv) == "function" and getgenv().Key) or ""
+    if providedKey == "" and typeof(readfile) == "function" then
+        local ok, saved = pcall(readfile, "bf_pvp_key.txt")
+        if ok and type(saved) == "string" then
+            providedKey = string.gsub(saved, "%s+", "")
+        end
+    end
     if not IsValidKey(providedKey) then
         local unlocked = false
         local keyGui = Instance.new("ScreenGui")
@@ -123,7 +136,7 @@ do
         input.Font = Enum.Font.GothamMedium
         input.TextSize = 13
         input.TextColor3 = Color3.fromRGB(240, 245, 255)
-        input.PlaceholderText = "Enter Key (e.g. BF-PVP-2026)..."
+        input.PlaceholderText = "Paste Key (PVP-...)..."
         input.Text = ""
         input.ClearTextOnFocus = false
         input.Parent = box

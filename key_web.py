@@ -283,8 +283,8 @@ class KeyWebHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/verify":
             key_val = (qs.get("key") or [""])[0].strip()
             hwid = (qs.get("hwid") or [""])[0].strip()
-            if not key_val:
-                self._send_json(400, {"valid": False, "reason": "missing_key"})
+            if not key_val or not hwid:
+                self._send_json(400, {"valid": False, "reason": "missing_key_or_hwid"})
                 return
 
             db = get_db()
@@ -300,14 +300,13 @@ class KeyWebHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"valid": False, "reason": "expired"})
                 return
 
-            if hwid:
-                if row["hwid"] is None:
-                    db.execute("UPDATE keys SET hwid = ? WHERE key_value = ?", (hwid, key_val))
-                    db.commit()
-                elif row["hwid"] != hwid:
-                    db.close()
-                    self._send_json(200, {"valid": False, "reason": "hwid_mismatch"})
-                    return
+            if row["hwid"] is None:
+                db.execute("UPDATE keys SET hwid = ? WHERE key_value = ?", (hwid, key_val))
+                db.commit()
+            elif row["hwid"] != hwid:
+                db.close()
+                self._send_json(200, {"valid": False, "reason": "hwid_mismatch"})
+                return
 
             db.close()
             self._send_json(

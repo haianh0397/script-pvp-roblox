@@ -16,8 +16,9 @@ BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
 BUYER_ROLE_ID = int(os.getenv("BUYER_ROLE_ID", "0"))  # Set your Discord Buyer Role ID
 SCRIPT_RAW_URL = os.getenv(
     "SCRIPT_RAW_URL",
-    "https://raw.githubusercontent.com/YOUR_USER/YOUR_REPO/main/bloxfruits_pvp.lua",
+    "https://raw.githubusercontent.com/haianh0397/script-pvp-roblox/main/bloxfruits_pvp.lua",
 )
+KEY_SERVER_URL = os.getenv("KEY_SERVER_URL", "https://script-pvp-roblox.onrender.com")
 HWID_RESET_COOLDOWN_SEC = 86400  # 24 hours
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "whitelist.db")
 
@@ -286,6 +287,7 @@ class MemberPanelView(discord.ui.View):
         expiry_str = format_expiry(active[0]["expires_at"])
         loader = (
             "repeat task.wait() until game:IsLoaded() and game.Players.LocalPlayer\n"
+            f'getgenv().KeyServerUrl = "{KEY_SERVER_URL}"\n'
             f'getgenv().Key = "{key_val}"\n'
             'getgenv().AutoTeam = "Pirates"\n'
             f'return loadstring(game:HttpGet("{SCRIPT_RAW_URL}"))()'
