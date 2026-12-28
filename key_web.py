@@ -54,7 +54,39 @@ def gen_token(prefix: str = "KEY") -> str:
     return f"{prefix}-{secrets.token_hex(6).upper()}"
 
 
-def render_home(generated_key: str = "", generated_label: str = "", is_reset_code: bool = False, reset_msg: str = "") -> str:
+def render_login(error_msg: str = "") -> str:
+    err_html = f"<p style='color:#ff6b7a;margin-top:10px;'>{html.escape(error_msg)}</p>" if error_msg else ""
+    return f"""<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blox Fruits PvP — Admin Only</title>
+<style>
+  :root {{ color-scheme: dark; }}
+  body {{ margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:#0d1017; color:#e6edf7; display:flex; justify-content:center; padding:48px 16px; }}
+  .card {{ width:100%; max-width:400px; background:#151924; border:1px solid #293145; border-radius:14px; padding:22px; }}
+  h1 {{ margin:0 0 8px; font-size:20px; }}
+  p {{ margin:0 0 16px; color:#9aa7c2; font-size:14px; }}
+  input {{ width:100%; box-sizing:border-box; padding:11px 12px; border-radius:10px; border:1px solid #293145; background:#0d1017; color:#fff; font-size:14px; margin-bottom:10px; }}
+  button {{ width:100%; padding:12px 16px; border:0; border-radius:10px; background:#3773c8; color:#fff; font-weight:700; font-size:14px; cursor:pointer; }}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Blox Fruits PvP — Admin</h1>
+  <p>Trang tạo key chỉ dành cho Admin. Reset HWID thực hiện trên Discord Bot.</p>
+  <form method="GET" action="/">
+    <input type="password" name="token" placeholder="Nhập mật khẩu Admin..." required>
+    <button type="submit">Đăng Nhập Admin</button>
+  </form>
+  {err_html}
+</div>
+</body>
+</html>"""
+
+
+def render_home(token: str, generated_key: str = "", generated_label: str = "", is_reset_code: bool = False) -> str:
     key_block = ""
     if generated_key:
         safe_key = html.escape(generated_key)
@@ -90,14 +122,12 @@ def render_home(generated_key: str = "", generated_label: str = "", is_reset_cod
             </div>
             """
 
-    reset_msg_html = f"<p style='margin:10px 0 0;color:#8ef0be;'>{html.escape(reset_msg)}</p>" if reset_msg else ""
-
     return f"""<!doctype html>
 <html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Blox Fruits PvP — Get Key</title>
+<title>Blox Fruits PvP — Admin Key Generator</title>
 <style>
   :root {{ color-scheme: dark; }}
   body {{ margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:#0d1017; color:#e6edf7; display:flex; justify-content:center; padding:36px 16px; }}
@@ -113,14 +143,15 @@ def render_home(generated_key: str = "", generated_label: str = "", is_reset_cod
   .code-row button {{ width:auto; white-space:nowrap; padding:10px 14px; }}
   pre {{ background:#0d1017; border:1px solid #293145; padding:12px; border-radius:8px; font-size:12px; overflow:auto; margin:6px 0 0; color:#b8d4ff; }}
   .label {{ font-size:12px; color:#9aa7c2; margin-bottom:6px; text-transform:uppercase; letter-spacing:.04em; }}
+  a.link {{ color:#7db2ff; font-size:13px; text-decoration:none; display:inline-block; margin-top:12px; }}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="card">
-    <h1>Blox Fruits PvP — Key System</h1>
-    <p>Tạo key dùng chung cho cả PC & Mobile (Key Ngày / Key Tháng / Key Reset HWID).</p>
-    <form method="POST" action="/generate" style="display:flex;gap:8px;flex-wrap:wrap;">
+    <h1>Blox Fruits PvP — Admin Key Generator</h1>
+    <p>Tạo Key Ngày / Key Tháng / Key Vĩnh Viễn / Key Reset HWID (chỉ Admin).</p>
+    <form method="POST" action="/generate?token={html.escape(token)}" style="display:flex;gap:8px;flex-wrap:wrap;">
       <select name="plan" style="flex:1;min-width:160px;padding:12px;border-radius:10px;border:1px solid #293145;background:#0d1017;color:#fff;font-size:14px;">
         <option value="day">Key Ngày (24 Giờ)</option>
         <option value="month">Key Tháng (30 Ngày)</option>
@@ -129,16 +160,9 @@ def render_home(generated_key: str = "", generated_label: str = "", is_reset_cod
       </select>
       <button type="submit" style="flex:1;min-width:160px;">Tạo Key Ngay</button>
     </form>
+    <a class="link" href="/admin?token={html.escape(token)}">Mở Bảng Quản Lý Keys & Codes →</a>
   </div>
   {key_block}
-  <div class="card">
-    <div class="label">Reset HWID (1 ngày / lần)</div>
-    <form method="POST" action="/reset-hwid" style="display:flex;gap:8px;flex-wrap:wrap;">
-      <input name="key" placeholder="Dán Key cần Reset HWID..." required style="flex:1;min-width:180px;padding:11px 12px;border-radius:10px;border:1px solid #293145;background:#0d1017;color:#fff;font-size:13px;">
-      <button type="submit" style="width:auto;padding:11px 16px;">Reset HWID</button>
-    </form>
-    {reset_msg_html}
-  </div>
 </div>
 <script>
 function copyText(id, btn) {{
@@ -246,7 +270,14 @@ class KeyWebHandler(BaseHTTPRequestHandler):
         qs = parse_qs(parsed.query)
 
         if parsed.path == "/":
-            self._send_html(200, render_home())
+            token = (qs.get("token") or [""])[0]
+            if not token:
+                self._send_html(200, render_login())
+                return
+            if token != ADMIN_TOKEN:
+                self._send_html(403, render_login("Sai mật khẩu Admin!"))
+                return
+            self._send_html(200, render_home(token))
             return
 
         if parsed.path == "/api/verify":
@@ -320,6 +351,10 @@ class KeyWebHandler(BaseHTTPRequestHandler):
         form = parse_qs(body)
 
         if parsed.path == "/generate":
+            token = (qs.get("token") or [""])[0]
+            if token != ADMIN_TOKEN:
+                self._send_html(403, render_login("Sai mật khẩu Admin!"))
+                return
             now = int(time.time())
             plan = (form.get("plan") or ["day"])[0]
             db = get_db()
@@ -331,7 +366,7 @@ class KeyWebHandler(BaseHTTPRequestHandler):
                 )
                 db.commit()
                 db.close()
-                self._send_html(200, render_home(new_code, "Key Reset HWID", is_reset_code=True))
+                self._send_html(200, render_home(token, new_code, "Key Reset HWID", is_reset_code=True))
                 return
 
             if plan == "lifetime":
@@ -353,29 +388,7 @@ class KeyWebHandler(BaseHTTPRequestHandler):
             )
             db.commit()
             db.close()
-            self._send_html(200, render_home(new_key, label))
-            return
-
-        if parsed.path == "/reset-hwid":
-            key_val = (form.get("key") or [""])[0].strip()
-            db = get_db()
-            row = db.execute("SELECT * FROM keys WHERE key_value = ?", (key_val,)).fetchone()
-            if not row:
-                db.close()
-                self._send_html(200, render_home(reset_msg="Không tìm thấy Key này."))
-                return
-            now = int(time.time())
-            last_reset = int(row["last_hwid_reset"] or 0)
-            if last_reset > 0 and (now - last_reset) < 86400:
-                rem = 86400 - (now - last_reset)
-                h, m = rem // 3600, (rem % 3600) // 60
-                db.close()
-                self._send_html(200, render_home(reset_msg=f"Mỗi ngày chỉ reset HWID 1 lần. Còn {h}h {m}m nữa."))
-                return
-            db.execute("UPDATE keys SET hwid = NULL, last_hwid_reset = ? WHERE key_value = ?", (now, key_val))
-            db.commit()
-            db.close()
-            self._send_html(200, render_home(reset_msg=f"Đã Reset HWID thành công cho {key_val}!"))
+            self._send_html(200, render_home(token, new_key, label))
             return
 
         if parsed.path == "/admin/create":
