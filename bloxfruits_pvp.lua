@@ -54,6 +54,7 @@ do
     local DefaultKeyServer = "https://script-pvp-roblox.onrender.com"
     local KeyExpiresAt = nil -- nil = Lifetime, number = unix timestamp
     local KeyServerOffset = 0
+    local LastVerifyReason = ""
 
     local function GetDeviceHWID()
         local hwid = ""
@@ -65,14 +66,30 @@ do
                 hwid = tostring(game:GetService("RbxAnalyticsService"):GetClientId() or "")
             end)
         end
+        if hwid == "" and typeof(readfile) == "function" then
+            pcall(function()
+                local saved = readfile("bf_pvp_hwid.txt")
+                if type(saved) == "string" and saved ~= "" then
+                    hwid = saved
+                end
+            end)
+        end
+        if hwid == "" then
+            hwid = "DEV-" .. tostring(LocalPlayer.UserId) .. "-" .. game:GetService("HttpService"):GenerateGUID(false)
+            if typeof(writefile) == "function" then
+                pcall(writefile, "bf_pvp_hwid.txt", hwid)
+            end
+        end
         return hwid
     end
 
     local function IsValidKey(k)
-        if type(k) ~= "string" or k == "" then return false end
+        if type(k) ~= "string" or k == "" then
+            LastVerifyReason = ""
+            return false
+        end
         local serverUrl = (typeof(getgenv) == "function" and getgenv().KeyServerUrl) or DefaultKeyServer
         local hwid = GetDeviceHWID()
-        if hwid == "" then return false end
 
         local ok, res = pcall(function()
             local HttpService = game:GetService("HttpService")
@@ -89,7 +106,13 @@ do
             if typeof(writefile) == "function" then
                 pcall(writefile, "bf_pvp_key.txt", k)
             end
+            LastVerifyReason = ""
             return true
+        end
+        if ok and type(res) == "table" and res.reason then
+            LastVerifyReason = "Lỗi: " .. tostring(res.reason)
+        else
+            LastVerifyReason = "Lỗi kết nối server Key!"
         end
         return false
     end
@@ -149,7 +172,7 @@ do
         status.Font = Enum.Font.Gotham
         status.TextSize = 11
         status.TextColor3 = Color3.fromRGB(255, 110, 120)
-        status.Text = ""
+        status.Text = LastVerifyReason
         status.Parent = box
 
         local btn = Instance.new("TextButton")
@@ -172,7 +195,7 @@ do
                 unlocked = true
                 keyGui:Destroy()
             else
-                status.Text = "Invalid Key / Sai Key!"
+                status.Text = (LastVerifyReason ~= "" and LastVerifyReason) or "Invalid Key / Sai Key!"
             end
         end)
 
