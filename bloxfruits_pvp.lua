@@ -209,7 +209,31 @@ do
         getgenv().__BF_KEY_EXPIRES_AT = KeyExpiresAt
         getgenv().__BF_KEY_SERVER_OFFSET = KeyServerOffset
     end
-    local LastQuestTick = 0
+    local function GetLiveQuestPos(q)
+    local npcs = Workspace:FindFirstChild("NPCs")
+    if npcs then
+        local mob = FindNearestMob(q.Mob)
+        local anchor = (mob and mob:FindFirstChild("HumanoidRootPart") and mob.HumanoidRootPart.Position) or q.QPos
+        local bestPos, bestDist = nil, 1500
+        for _, npc in ipairs(npcs:GetChildren()) do
+            local lower = string.lower(npc.Name)
+            if string.find(lower, "quest", 1, true) or string.find(lower, "giver", 1, true) then
+                local nRoot = npc:FindFirstChild("HumanoidRootPart") or npc:FindFirstChild("Head")
+                if nRoot then
+                    local d = (nRoot.Position - anchor).Magnitude
+                    if d < bestDist then
+                        bestDist = d
+                        bestPos = nRoot.Position
+                    end
+                end
+            end
+        end
+        if bestPos then return bestPos end
+    end
+    return q.QPos
+end
+
+local LastQuestTick = 0
 task.spawn(function()
         task.wait(0.8)
         local commF = remotes and remotes:FindFirstChild("CommF_")
@@ -2104,19 +2128,15 @@ local function FlyStepTo(destPos, dt)
 
     -- Rescue if ever clipped below sea level / underground
     if root.Position.Y < 5 then
-        root.CFrame = CFrame.new(root.Position.X, math.max(destPos.Y + 120, 260), root.Position.Z) * root.CFrame.Rotation
+        root.CFrame = CFrame.new(root.Position.X, math.max(destPos.Y + 60, 120), root.Position.Z) * root.CFrame.Rotation
     end
 
-    -- High-altitude cruise when far so we fly OVER Hydra/Sea3 mountains without getting stuck
+    -- Smooth 3D arc over water/cliffs without abrupt vertical-only stalls
     local horizDist = Vector2.new(destPos.X - root.Position.X, destPos.Z - root.Position.Z).Magnitude
     local targetPoint = destPos
-    if horizDist > 85 then
-        local cruiseY = math.max(destPos.Y + 280, 460)
-        if root.Position.Y < cruiseY - 20 then
-            targetPoint = Vector3.new(root.Position.X, cruiseY, root.Position.Z)
-        else
-            targetPoint = Vector3.new(destPos.X, cruiseY, destPos.Z)
-        end
+    if horizDist > 120 then
+        local safeY = math.max(destPos.Y + 120, 220)
+        targetPoint = Vector3.new(destPos.X, safeY, destPos.Z)
     end
 
     local diff = targetPoint - root.Position
@@ -2125,7 +2145,8 @@ local function FlyStepTo(destPos, dt)
         root.CFrame = CFrame.new(destPos) * root.CFrame.Rotation
         return true
     end
-    local safeSpeed = math.min(State.TweenSpeed, 290)
+    -- 250 studs/s is Blox Fruits' sweet spot (zero anti-teleport rubberband pauses)
+    local safeSpeed = math.min(State.TweenSpeed, 250)
     local step = math.min(safeSpeed * math.clamp(dt, 0.005, 0.05), dist)
     if dist > 0.05 then
         root.CFrame = CFrame.new(root.Position + (diff.Unit * step)) * root.CFrame.Rotation
@@ -2213,6 +2234,30 @@ local function CheckAutoSeaTravel(now)
     return false
 end
 
+local function GetLiveQuestPos(q)
+    local npcs = Workspace:FindFirstChild("NPCs")
+    if npcs then
+        local mob = FindNearestMob(q.Mob)
+        local anchor = (mob and mob:FindFirstChild("HumanoidRootPart") and mob.HumanoidRootPart.Position) or q.QPos
+        local bestPos, bestDist = nil, 1500
+        for _, npc in ipairs(npcs:GetChildren()) do
+            local lower = string.lower(npc.Name)
+            if string.find(lower, "quest", 1, true) or string.find(lower, "giver", 1, true) then
+                local nRoot = npc:FindFirstChild("HumanoidRootPart") or npc:FindFirstChild("Head")
+                if nRoot then
+                    local d = (nRoot.Position - anchor).Magnitude
+                    if d < bestDist then
+                        bestDist = d
+                        bestPos = nRoot.Position
+                    end
+                end
+            end
+        end
+        if bestPos then return bestPos end
+    end
+    return q.QPos
+end
+
 local LastQuestTick = 0
 task.spawn(function()
     local lastStep = os.clock()
@@ -2290,14 +2335,16 @@ task.spawn(function()
                     local hasQuest = questFrame and questFrame.Visible
 
                     if State.AutoFarmLevel and not hasQuest then
-                        local arrived = FlyStepTo(q.QPos + Vector3.new(0, 4, 0), dt)
-                        if arrived and (now - LastQuestTick) > 0.6 then
+                        -- Try starting quest directly first; if proximity is required, fly to live Quest NPC
+                        if (now - LastQuestTick) > 0.8 then
                             LastQuestTick = now
                             local comm = GetCommRemote()
                             if comm then
                                 pcall(function() comm:InvokeServer("StartQuest", q.Q, q.L) end)
                             end
                         end
+                        local liveQPos = GetLiveQuestPos(q)
+                        FlyStepTo(liveQPos + Vector3.new(0, 4, 0), dt)
                     else
                         local targetMobName = State.AutoFarmLevel and q.Mob or nil
                         local mob = FindNearestMob(targetMobName)
