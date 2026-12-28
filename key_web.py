@@ -5,10 +5,11 @@ import html
 import json
 import os
 import secrets
-import sqlite3
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+
+from db import get_db
 
 HOST = os.getenv("KEY_WEB_HOST", "0.0.0.0")
 PORT = int(os.getenv("KEY_WEB_PORT", "8080"))
@@ -16,38 +17,8 @@ ADMIN_TOKEN = os.getenv("KEY_ADMIN_TOKEN", "admin123")
 FREE_KEY_HOURS = int(os.getenv("FREE_KEY_HOURS", "24"))
 SCRIPT_RAW_URL = os.getenv(
     "SCRIPT_RAW_URL",
-    "https://raw.githubusercontent.com/YOUR_USER/YOUR_REPO/main/bloxfruits_pvp.lua",
+    "https://raw.githubusercontent.com/haianh0397/script-pvp-roblox/main/bloxfruits_pvp.lua",
 )
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "whitelist.db")
-
-
-def get_db() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS keys (
-            key_value TEXT PRIMARY KEY,
-            discord_id INTEGER NOT NULL,
-            hwid TEXT,
-            expires_at INTEGER,
-            last_hwid_reset INTEGER DEFAULT 0,
-            created_at INTEGER NOT NULL
-        )
-        """
-    )
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS codes (
-            code TEXT PRIMARY KEY,
-            kind TEXT NOT NULL,
-            duration_hours INTEGER DEFAULT 24,
-            used_by INTEGER
-        )
-        """
-    )
-    conn.commit()
-    return conn
 
 
 def gen_token(prefix: str = "KEY") -> str:

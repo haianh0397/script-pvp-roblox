@@ -4,7 +4,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py key_web.py discord_bot.py ./
+COPY app.py db.py key_web.py discord_bot.py ./
 
 ENV PORT=7860
 EXPOSE 7860
