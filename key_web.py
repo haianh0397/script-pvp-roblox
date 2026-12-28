@@ -124,6 +124,7 @@ def render_home(generated_key: str = "", generated_label: str = "", is_reset_cod
       <select name="plan" style="flex:1;min-width:160px;padding:12px;border-radius:10px;border:1px solid #293145;background:#0d1017;color:#fff;font-size:14px;">
         <option value="day">Key Ngày (24 Giờ)</option>
         <option value="month">Key Tháng (30 Ngày)</option>
+        <option value="lifetime">Key Vĩnh Viễn (Lifetime)</option>
         <option value="reset_hwid">Key Reset HWID</option>
       </select>
       <button type="submit" style="flex:1;min-width:160px;">Tạo Key Ngay</button>
@@ -333,10 +334,18 @@ class KeyWebHandler(BaseHTTPRequestHandler):
                 self._send_html(200, render_home(new_code, "Key Reset HWID", is_reset_code=True))
                 return
 
-            hours = 720 if plan == "month" else FREE_KEY_HOURS
-            prefix = "PVP-MONTH" if plan == "month" else "PVP-DAY"
-            label = "Key Tháng (30 Ngày)" if plan == "month" else f"Key Ngày ({FREE_KEY_HOURS}h)"
-            expires_at = now + (hours * 3600)
+            if plan == "lifetime":
+                prefix = "PVP-LIFE"
+                label = "Key Vĩnh Viễn (Lifetime)"
+                expires_at = None
+            elif plan == "month":
+                prefix = "PVP-MONTH"
+                label = "Key Tháng (30 Ngày)"
+                expires_at = now + (720 * 3600)
+            else:
+                prefix = "PVP-DAY"
+                label = f"Key Ngày ({FREE_KEY_HOURS}h)"
+                expires_at = now + (FREE_KEY_HOURS * 3600)
             new_key = gen_token(prefix)
             db.execute(
                 "INSERT INTO keys (key_value, discord_id, hwid, expires_at, created_at) VALUES (?, 0, NULL, ?, ?)",
