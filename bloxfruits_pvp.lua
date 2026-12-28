@@ -1692,13 +1692,13 @@ AddToggle(ESPPage, "ESPHideAllies", "ESPHideAllies")
 
 -- Farm Tab
 AddToggle(FarmPage, "AutoFarmLevel", "AutoFarmLevel", function(on)
-    if not on and not State.AutoFarmMastery and not State.AutoBone then StopTeleport() end
+    if not on and not State.AutoFarmMastery and not State.AutoBone then StopFarmFlight(); StopTeleport() end
 end)
 AddToggle(FarmPage, "AutoFarmMastery", "AutoFarmMastery", function(on)
-    if not on and not State.AutoFarmLevel and not State.AutoBone then StopTeleport() end
+    if not on and not State.AutoFarmLevel and not State.AutoBone then StopFarmFlight(); StopTeleport() end
 end)
 AddToggle(FarmPage, "AutoBone", "AutoBone", function(on)
-    if not on and not State.AutoFarmLevel and not State.AutoFarmMastery then StopTeleport() end
+    if not on and not State.AutoFarmLevel and not State.AutoFarmMastery then StopFarmFlight(); StopTeleport() end
 end)
 AddToggle(FarmPage, "AutoRandomBone", "AutoRandomBone")
 AddCycleButton(FarmPage, "FarmWeapon", "FarmWeapon", { "Melee", "Sword", "Blox Fruit", "Gun" })
@@ -1861,6 +1861,7 @@ local function UnloadAll()
     State.AutoFarmMastery = false
     State.AutoBone = false
     State.AutoRandomBone = false
+    StopFarmFlight()
     StopTeleport()
 
     local char = LocalPlayer.Character
@@ -2055,6 +2056,31 @@ local function FindNearestMob(mobName)
     return bestMob
 end
 
+local FarmBodyVel = nil
+
+local function StopFarmFlight()
+    if FarmBodyVel then
+        pcall(function() FarmBodyVel:Destroy() end)
+        FarmBodyVel = nil
+    end
+    local char = LocalPlayer.Character
+    if char then
+        SetCharacterNoclip(char, false)
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then hum.PlatformStand = false end
+    end
+end
+
+AddConnection(RunService.Stepped:Connect(function()
+    if State.Unloaded then return end
+    if State.AutoFarmLevel or State.AutoFarmMastery or State.AutoBone then
+        local char = LocalPlayer.Character
+        if char then
+            SetCharacterNoclip(char, true)
+        end
+    end
+end))
+
 local function FlyStepTo(destPos, dt)
     local char = LocalPlayer.Character
     local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -2062,18 +2088,42 @@ local function FlyStepTo(destPos, dt)
     if not root or not hum or hum.Health <= 0 then return false end
 
     hum.PlatformStand = true
-    SetCharacterNoclip(char, true)
+    if not FarmBodyVel or FarmBodyVel.Parent ~= root then
+        if FarmBodyVel then pcall(function() FarmBodyVel:Destroy() end) end
+        local bv = Instance.new("BodyVelocity")
+        bv.Name = "BF_FarmStabilizer"
+        bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+        bv.Velocity = Vector3.zero
+        bv.P = 9e4
+        bv.Parent = root
+        FarmBodyVel = bv
+    end
     root.AssemblyLinearVelocity = Vector3.zero
     root.AssemblyAngularVelocity = Vector3.zero
 
-    local diff = destPos - root.Position
+    -- High-altitude cruise when far so we fly OVER islands/walls/water without getting stuck
+    local horizDist = Vector2.new(destPos.X - root.Position.X, destPos.Z - root.Position.Z).Magnitude
+    local targetPoint = destPos
+    if horizDist > 90 then
+        local cruiseY = math.max(destPos.Y + 160, 240)
+        if root.Position.Y < cruiseY - 20 then
+            targetPoint = Vector3.new(root.Position.X, cruiseY, root.Position.Z)
+        else
+            targetPoint = Vector3.new(destPos.X, cruiseY, destPos.Z)
+        end
+    end
+
+    local diff = targetPoint - root.Position
     local dist = diff.Magnitude
-    if dist <= 6 then
+    if horizDist <= 8 and math.abs(destPos.Y - root.Position.Y) <= 8 then
         root.CFrame = CFrame.new(destPos) * root.CFrame.Rotation
         return true
     end
-    local step = math.min(State.TweenSpeed * math.clamp(dt, 0.01, 0.06), dist)
-    root.CFrame = CFrame.new(root.Position + (diff.Unit * step)) * root.CFrame.Rotation
+    local safeSpeed = math.min(State.TweenSpeed, 290)
+    local step = math.min(safeSpeed * math.clamp(dt, 0.005, 0.05), dist)
+    if dist > 0.05 then
+        root.CFrame = CFrame.new(root.Position + (diff.Unit * step)) * root.CFrame.Rotation
+    end
     return false
 end
 
