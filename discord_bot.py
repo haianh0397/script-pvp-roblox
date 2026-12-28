@@ -3,11 +3,12 @@
 
 import os
 import secrets
-import sqlite3
 import time
 import discord
 from discord import app_commands
 from discord.ext import commands
+
+from db import get_db
 
 # ============================================================================
 # 1. CONFIGURATION (Fill in your Bot Token, Buyer Role ID, and Script Raw URL)
@@ -20,42 +21,33 @@ SCRIPT_RAW_URL = os.getenv(
 )
 KEY_SERVER_URL = os.getenv("KEY_SERVER_URL", "https://script-pvp-roblox.onrender.com")
 HWID_RESET_COOLDOWN_SEC = 86400  # 24 hours
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "whitelist.db")
 
 
 # ============================================================================
-# 2. SQLITE STORAGE
+# 2. PERSISTENT DATABASE PROXY (PostgreSQL via DATABASE_URL or SQLite fallback)
 # ============================================================================
-def init_db() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS keys (
-            key_value TEXT PRIMARY KEY,
-            discord_id INTEGER NOT NULL,
-            hwid TEXT,
-            expires_at INTEGER, -- NULL = lifetime
-            last_hwid_reset INTEGER DEFAULT 0,
-            created_at INTEGER NOT NULL
-        )
-        """
-    )
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS codes (
-            code TEXT PRIMARY KEY,
-            kind TEXT NOT NULL, -- 'perm' | 'temp' | 'reset_hwid'
-            duration_hours INTEGER DEFAULT 24,
-            used_by INTEGER
-        )
-        """
-    )
-    conn.commit()
-    return conn
+class _DBProxy:
+    def __init__(self):
+        self._db = None
+
+    def _ensure(self):
+        if self._db is None:
+            self._db = get_db()
+        return self._db
+
+    def execute(self, sql: str, params: tuple = ()):
+        try:
+            return self._ensure().execute(sql, params)
+        except Exception:
+            self._db = get_db()
+            return self._db.execute(sql, params)
+
+    def commit(self) -> None:
+        if self._db is not None:
+            self._db.commit()
 
 
-DB = init_db()
+DB = _DBProxy()
 
 
 def generate_token(prefix: str = "BFPVP") -> str:
@@ -172,8 +164,136 @@ class RedeemCodeModal(discord.ui.Modal):
 
 
 # ============================================================================
-# 4. PERSISTENT MEMBER PANEL VIEW
+# 4. PERSISTENT MEMBER PANEL VIEW & RESET HWID SELECT
 # ============================================================================
+class ResetHWIDSelect(discord.ui.Select):
+    def __init__(self, rows: list[dict]):
+        now = int(time.time())
+        options = []
+        for r in rows[:25]:
+            exp_text = format_expiry(r["expires_at"])
+            last_reset = int(r["last_hwid_reset"] or 0)
+            if last_reset > 0 and (now - last_reset) < HWID_RESET_COOLDOWN_SEC:
+                rem = HWID_RESET_COOLDOWN_SEC - (now - last_reset)
+                h, m = rem // 3600, (rem % 3600) // 60
+                status = f"Reset HWID cooldown: {h}h {m}m"
+            else:
+                status = "Ready to reset HWID"
+            options.append(
+                discord.SelectOption(
+                    label=r["key_value"][:100],
+                    value=r["key_value"][:100],
+                    description=f"({exp_text}) | {status}"[:100],
+                )
+            )
+        super().__init__(
+            placeholder=f"Select a key to reset HWID | Page (1/1) 1-{len(options)}",
+            min_values=1,
+            max_values=1,
+            options=options,
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        key_val = self.values[0]
+        row = DB.execute(
+            "SELECT * FROM keys WHERE key_value = ? AND discord_id = ?",
+            (key_val, interaction.user.id),
+        ).fetchone()
+        if not row:
+            await interaction.response.edit_message(content="Key not found.", view=None)
+            return
+
+        now = int(time.time())
+        last_reset = int(row["last_hwid_reset"] or 0)
+        if last_reset > 0 and (now - last_reset) < HWID_RESET_COOLDOWN_SEC:
+            rem = HWID_RESET_COOLDOWN_SEC - (now - last_reset)
+            await interaction.response.edit_message(
+                content=f"Reset HWID cooldown: {rem // 3600}h {(rem % 3600) // 60}m left.",
+                view=None,
+            )
+            return
+
+        DB.execute(
+            "UPDATE keys SET hwid = NULL, last_hwid_reset = ? WHERE key_value = ?",
+            (now, key_val),
+        )
+        DB.commit()
+        await interaction.response.edit_message(
+            content="HWID has been reset.",
+            view=None,
+        )
+
+
+class ResetHWIDSelectView(discord.ui.View):
+    def __init__(self, rows: list[dict]):
+        super().__init__(timeout=120)
+        self.add_item(ResetHWIDSelect(rows))
+
+
+class ResetHWIDSelect(discord.ui.Select):
+    def __init__(self, rows: list[dict]):
+        now = int(time.time())
+        options = []
+        for r in rows[:25]:
+            exp_text = format_expiry(r["expires_at"])
+            last_reset = int(r["last_hwid_reset"] or 0)
+            if last_reset > 0 and (now - last_reset) < HWID_RESET_COOLDOWN_SEC:
+                rem = HWID_RESET_COOLDOWN_SEC - (now - last_reset)
+                h, m = rem // 3600, (rem % 3600) // 60
+                status = f"Reset HWID cooldown: {h}h {m}m"
+            else:
+                status = "Ready to reset HWID"
+            options.append(
+                discord.SelectOption(
+                    label=r["key_value"][:100],
+                    value=r["key_value"][:100],
+                    description=f"({exp_text}) | {status}"[:100],
+                )
+            )
+        super().__init__(
+            placeholder=f"Select a key to reset HWID | Page (1/1) 1-{len(options)}",
+            min_values=1,
+            max_values=1,
+            options=options,
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        key_val = self.values[0]
+        row = DB.execute(
+            "SELECT * FROM keys WHERE key_value = ? AND discord_id = ?",
+            (key_val, interaction.user.id),
+        ).fetchone()
+        if not row:
+            await interaction.response.edit_message(content="Key not found.", view=None)
+            return
+
+        now = int(time.time())
+        last_reset = int(row["last_hwid_reset"] or 0)
+        if last_reset > 0 and (now - last_reset) < HWID_RESET_COOLDOWN_SEC:
+            rem = HWID_RESET_COOLDOWN_SEC - (now - last_reset)
+            await interaction.response.edit_message(
+                content=f"Reset HWID cooldown: {rem // 3600}h {(rem % 3600) // 60}m left.",
+                view=None,
+            )
+            return
+
+        DB.execute(
+            "UPDATE keys SET hwid = NULL, last_hwid_reset = ? WHERE key_value = ?",
+            (now, key_val),
+        )
+        DB.commit()
+        await interaction.response.edit_message(
+            content="HWID has been reset.",
+            view=None,
+        )
+
+
+class ResetHWIDSelectView(discord.ui.View):
+    def __init__(self, rows: list[dict]):
+        super().__init__(timeout=120)
+        self.add_item(ResetHWIDSelect(rows))
+
+
 class MemberPanelView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=None)
@@ -241,25 +361,8 @@ class MemberPanelView(discord.ui.View):
             )
             return
 
-        now = int(time.time())
-        last_reset = max(int(r["last_hwid_reset"] or 0) for r in rows)
-        if last_reset > 0 and (now - last_reset) < HWID_RESET_COOLDOWN_SEC:
-            rem = HWID_RESET_COOLDOWN_SEC - (now - last_reset)
-            wait_h = rem // 3600
-            wait_m = (rem % 3600) // 60
-            await interaction.response.send_message(
-                f"You can only reset HWID once every **1 day (24h)**. Wait **{wait_h}h {wait_m}m** (or use a Reset HWID Code).",
-                ephemeral=True,
-            )
-            return
-
-        DB.execute(
-            "UPDATE keys SET hwid = NULL, last_hwid_reset = ? WHERE discord_id = ?",
-            (now, interaction.user.id),
-        )
-        DB.commit()
         await interaction.response.send_message(
-            "HWID reset complete.", ephemeral=True
+            view=ResetHWIDSelectView(rows), ephemeral=True
         )
 
     @discord.ui.button(
