@@ -333,9 +333,9 @@ class MemberPanelView(discord.ui.View):
         row=2,
     )
     async def get_role(self, interaction: discord.Interaction, _: discord.ui.Button):
-        if BUYER_ROLE_ID == 0 or not interaction.guild:
+        if not interaction.guild:
             await interaction.response.send_message(
-                "Buyer role is not configured on this server.", ephemeral=True
+                "This button only works inside a server.", ephemeral=True
             )
             return
 
@@ -352,11 +352,27 @@ class MemberPanelView(discord.ui.View):
             )
             return
 
-        role = interaction.guild.get_role(BUYER_ROLE_ID)
-        member = interaction.guild.get_member(interaction.user.id)
-        if not role or not member:
+        role = interaction.guild.get_role(BUYER_ROLE_ID) if BUYER_ROLE_ID != 0 else None
+        if role is None:
+            role = discord.utils.get(interaction.guild.roles, name="Buyer")
+        if role is None:
+            try:
+                role = await interaction.guild.create_role(
+                    name="Buyer",
+                    color=discord.Color.from_rgb(65, 210, 120),
+                    reason="Auto-created Buyer role for Blox Fruits PvP Hub",
+                )
+            except discord.Forbidden:
+                await interaction.response.send_message(
+                    "Bot lacks Manage Roles permission to create the Buyer role.",
+                    ephemeral=True,
+                )
+                return
+
+        member = interaction.guild.get_member(interaction.user.id) or await interaction.guild.fetch_member(interaction.user.id)
+        if not member:
             await interaction.response.send_message(
-                "Could not find Buyer role or member.", ephemeral=True
+                "Could not find your server member record.", ephemeral=True
             )
             return
 
