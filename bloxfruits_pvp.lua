@@ -235,6 +235,7 @@ local Strings = {
         TabAim = "Aim",
         TabPvP = "PvP",
         TabESP = "ESP",
+        TabFarm = "Farm",
         TabTP = "TP",
         TabSettings = "Settings",
 
@@ -265,6 +266,17 @@ local Strings = {
         ESPTracers = "Tracers (If Supported)",
         ESPHideAllies = "Hide Allies in ESP",
 
+        AutoFarmLevel = "Auto Farm Level",
+        AutoFarmMastery = "Auto Farm Mastery",
+        AutoBone = "Auto Farm Bone (Sea 3)",
+        AutoRandomBone = "Auto Random Bone",
+        FarmWeapon = "Farm Weapon",
+        MasteryWeapon = "Mastery Weapon",
+        MasteryKillHP = "Mastery Switch HP %",
+        BringMobs = "Bring Mobs",
+        FastAttack = "Fast Attack",
+        FarmHeight = "Hover Height",
+
         TPSelected = "Selected",
         TPNone = "None",
         TPRefresh = "Refresh Player List",
@@ -289,6 +301,7 @@ local Strings = {
         TabAim = "Ngắm",
         TabPvP = "PvP",
         TabESP = "ESP",
+        TabFarm = "Farm",
         TabTP = "TP",
         TabSettings = "Cài Đặt",
 
@@ -318,6 +331,17 @@ local Strings = {
         ESPDistance = "Hiện Khoảng Cách",
         ESPTracers = "Đường Kẻ (Nếu Hỗ Trợ)",
         ESPHideAllies = "Ẩn Đồng Đội Trong ESP",
+
+        AutoFarmLevel = "Auto Farm Level",
+        AutoFarmMastery = "Auto Farm Mastery (Trái/Súng)",
+        AutoBone = "Auto Farm Bone (Sea 3)",
+        AutoRandomBone = "Auto Đổi Bone (Death King)",
+        FarmWeapon = "Vũ Khí Đánh Quái",
+        MasteryWeapon = "Vũ Khí Lấy Mastery",
+        MasteryKillHP = "% Máu Đổi Chiêu Mastery",
+        BringMobs = "Gom Quái",
+        FastAttack = "Đánh Nhanh",
+        FarmHeight = "Độ Cao Bay Trên Đầu",
 
         TPSelected = "Đã Chọn",
         TPNone = "Chưa Chọn",
@@ -379,6 +403,18 @@ State = {
     ESPDistance = true,
     ESPTracers = false,
     ESPHideAllies = false,
+
+    -- Farm Level, Mastery & Bone
+    AutoFarmLevel = false,
+    AutoFarmMastery = false,
+    AutoBone = false,
+    AutoRandomBone = false,
+    FarmWeapon = "Melee",      -- "Melee" | "Sword" | "Blox Fruit" | "Gun"
+    MasteryWeapon = "Blox Fruit", -- "Blox Fruit" | "Gun"
+    MasteryKillHP = 25,
+    BringMobs = true,
+    FastAttack = true,
+    FarmHeight = 28,
 
     -- Teleport
     SelectedTPPlayer = nil,
@@ -1389,7 +1425,7 @@ end
 
 local function CreateTab(id, locKey)
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0.2, -3, 1, 0)
+    btn.Size = UDim2.new(0.166, -3, 1, 0)
     btn.BackgroundColor3 = Color3.fromRGB(28, 33, 46)
     btn.Font = Enum.Font.GothamBold
     btn.TextSize = 11
@@ -1610,10 +1646,11 @@ local function AddActionButton(page, locKey, bgColor, onClick)
     return btn
 end
 
--- Build 5 Tabs
+-- Build 6 Tabs
 local AimPage = CreateTab("Aim", "TabAim")
 local PvPPage = CreateTab("PvP", "TabPvP")
 local ESPPage = CreateTab("ESP", "TabESP")
+local FarmPage = CreateTab("Farm", "TabFarm")
 local TPPage = CreateTab("TP", "TabTP")
 local SettingsPage = CreateTab("Settings", "TabSettings")
 
@@ -1652,6 +1689,24 @@ AddToggle(ESPPage, "ESPHealth", "ESPHealth")
 AddToggle(ESPPage, "ESPDistance", "ESPDistance")
 AddToggle(ESPPage, "ESPTracers", "ESPTracers")
 AddToggle(ESPPage, "ESPHideAllies", "ESPHideAllies")
+
+-- Farm Tab
+AddToggle(FarmPage, "AutoFarmLevel", "AutoFarmLevel", function(on)
+    if not on and not State.AutoFarmMastery and not State.AutoBone then StopTeleport() end
+end)
+AddToggle(FarmPage, "AutoFarmMastery", "AutoFarmMastery", function(on)
+    if not on and not State.AutoFarmLevel and not State.AutoBone then StopTeleport() end
+end)
+AddToggle(FarmPage, "AutoBone", "AutoBone", function(on)
+    if not on and not State.AutoFarmLevel and not State.AutoFarmMastery then StopTeleport() end
+end)
+AddToggle(FarmPage, "AutoRandomBone", "AutoRandomBone")
+AddCycleButton(FarmPage, "FarmWeapon", "FarmWeapon", { "Melee", "Sword", "Blox Fruit", "Gun" })
+AddCycleButton(FarmPage, "MasteryWeapon", "MasteryWeapon", { "Blox Fruit", "Gun" })
+AddSlider(FarmPage, "MasteryKillHP", "MasteryKillHP", 10, 80, 5)
+AddToggle(FarmPage, "BringMobs", "BringMobs")
+AddToggle(FarmPage, "FastAttack", "FastAttack")
+AddSlider(FarmPage, "FarmHeight", "FarmHeight", 12, 45, 2)
 
 -- TP Tab (Server Player Teleport)
 local SelectedTPLabel = Instance.new("TextLabel")
@@ -1802,6 +1857,10 @@ local function UnloadAll()
     State.SilentRedirect = false
     State.ESPEnabled = false
     State.SpeedBoost = false
+    State.AutoFarmLevel = false
+    State.AutoFarmMastery = false
+    State.AutoBone = false
+    State.AutoRandomBone = false
     StopTeleport()
 
     local char = LocalPlayer.Character
@@ -1898,3 +1957,334 @@ AddConnection(RunService.RenderStepped:Connect(function()
         FooterHint.Text = FormatKeyRemaining() .. "  |  " .. T("KeybindHint")
     end
 end))
+
+-- ============================================================================
+-- 10. AUTO FARM LEVEL & FARM MASTERY ENGINE (SEA 1 / SEA 2 / SEA 3)
+-- ============================================================================
+local FarmQuests = {
+    -- Sea 1 (2753915549)
+    [2753915549] = {
+        { Min = 0,   Q = "BanditQuest1",     L = 1, Mob = "Bandit",               QPos = Vector3.new(1060, 16, 1547),   MPos = Vector3.new(1145, 17, 1634) },
+        { Min = 15,  Q = "JungleQuest",      L = 1, Mob = "Monkey",               QPos = Vector3.new(-1601, 36, 153),   MPos = Vector3.new(-1448, 67, 11) },
+        { Min = 30,  Q = "JungleQuest",      L = 2, Mob = "Gorilla",              QPos = Vector3.new(-1601, 36, 153),   MPos = Vector3.new(-1142, 40, -515) },
+        { Min = 60,  Q = "BuggyQuest1",      L = 1, Mob = "Pirate",               QPos = Vector3.new(-1140, 4, 3827),   MPos = Vector3.new(-1103, 13, 3896) },
+        { Min = 90,  Q = "DesertQuest",      L = 1, Mob = "Desert Bandit",        QPos = Vector3.new(897, 6, 4388),     MPos = Vector3.new(924, 6, 4481) },
+        { Min = 120, Q = "SnowQuest",        L = 1, Mob = "Snow Bandit",          QPos = Vector3.new(1386, 87, -1297),  MPos = Vector3.new(1354, 87, -1393) },
+        { Min = 175, Q = "MarineQuest2",     L = 1, Mob = "Chief Petty Officer",  QPos = Vector3.new(-5035, 28, 4324),  MPos = Vector3.new(-4881, 22, 4273) },
+        { Min = 225, Q = "SkyQuest",         L = 1, Mob = "Sky Bandit",           QPos = Vector3.new(-4841, 717, -2623),MPos = Vector3.new(-4953, 295, -2899) },
+        { Min = 300, Q = "PrisonerQuest",    L = 1, Mob = "Prisoner",             QPos = Vector3.new(5308, 1, 474),     MPos = Vector3.new(5098, -0.3, 474) },
+        { Min = 375, Q = "ColosseumQuest",   L = 1, Mob = "Toga Warrior",         QPos = Vector3.new(-1576, 7, -2983),  MPos = Vector3.new(-1820, 51, -2740) },
+        { Min = 475, Q = "MagmaQuest",       L = 1, Mob = "Military Soldier",     QPos = Vector3.new(-5316, 12, 8517),  MPos = Vector3.new(-5411, 11, 8454) },
+        { Min = 625, Q = "FountainQuest",    L = 1, Mob = "Galley Pirate",        QPos = Vector3.new(5258, 38, 4050),   MPos = Vector3.new(5551, 78, 3930) },
+    },
+    -- Sea 2 (4442272183)
+    [4442272183] = {
+        { Min = 700,  Q = "Area1Quest",      L = 1, Mob = "Raider",               QPos = Vector3.new(-427, 72, 1835),   MPos = Vector3.new(-728, 52, 2345) },
+        { Min = 775,  Q = "Area2Quest",      L = 1, Mob = "Swan Pirate",          QPos = Vector3.new(635, 73, 917),     MPos = Vector3.new(1060, 121, 1242) },
+        { Min = 875,  Q = "MarineQuest3",    L = 1, Mob = "Marine Lieutenant",    QPos = Vector3.new(-2440, 73, -3217), MPos = Vector3.new(-2821, 73, -3039) },
+        { Min = 1000, Q = "ZombieQuest",     L = 1, Mob = "Zombie",               QPos = Vector3.new(-5494, 48, -794),  MPos = Vector3.new(-5657, 78, -928) },
+        { Min = 1100, Q = "SnowMountainQuest",L = 1,Mob = "Snow Trooper",         QPos = Vector3.new(607, 401, -5371),  MPos = Vector3.new(549, 427, -5563) },
+        { Min = 1250, Q = "IceSideQuest",    L = 1, Mob = "Lab Subordinate",      QPos = Vector3.new(-6061, 15, -4902), MPos = Vector3.new(-5707, 15, -4513) },
+        { Min = 1350, Q = "FireSideQuest",   L = 1, Mob = "Magma Ninja",          QPos = Vector3.new(-5429, 15, -5297), MPos = Vector3.new(-5449, 76, -5808) },
+        { Min = 1425, Q = "ForgottenQuest",  L = 1, Mob = "Sea Soldier",          QPos = Vector3.new(-3054, 236, -10147),MPos= Vector3.new(-3028, 65, -9777) },
+    },
+    -- Sea 3 (7449423635)
+    [7449423635] = {
+        { Min = 1500, Q = "PiratePortQuest", L = 1, Mob = "Pirate Millionaire",   QPos = Vector3.new(-290, 43, 5580),   MPos = Vector3.new(-245, 47, 5584) },
+        { Min = 1575, Q = "AmazonQuest",     L = 1, Mob = "Dragon Crew Warrior",  QPos = Vector3.new(5833, 51, -1103),  MPos = Vector3.new(6141, 51, -1340) },
+        { Min = 1700, Q = "MarineTreeIsland",L = 1, Mob = "Marine Commodore",     QPos = Vector3.new(2179, 28, -6740),  MPos = Vector3.new(2286, 73, -7157) },
+        { Min = 1775, Q = "DeepForestIsland3",L = 1,Mob = "Fishman Raider",       QPos = Vector3.new(-10581, 331, -8761),MPos=Vector3.new(-10407, 331, -8368) },
+        { Min = 1850, Q = "DeepForestIsland",L = 1, Mob = "Forest Pirate",        QPos = Vector3.new(-13232, 332, -7626),MPos=Vector3.new(-13274, 332, -7769) },
+        { Min = 1975, Q = "HauntedQuest1",   L = 1, Mob = "Reborn Skeleton",      QPos = Vector3.new(-9480, 142, 5567), MPos = Vector3.new(-8763, 165, 6159) },
+        { Min = 2075, Q = "NutsIslandQuest", L = 1, Mob = "Peanut Scout",         QPos = Vector3.new(-2104, 38, -10192),MPos = Vector3.new(-2143, 47, -10029) },
+        { Min = 2200, Q = "CakeQuest1",      L = 1, Mob = "Cookie Crafter",       QPos = Vector3.new(-2022, 36, -12030),MPos = Vector3.new(-2374, 37, -12125) },
+        { Min = 2300, Q = "ChocQuest1",      L = 1, Mob = "Cocoa Warrior",        QPos = Vector3.new(231, 23, -12200),  MPos = Vector3.new(-21, 80, -12352) },
+        { Min = 2450, Q = "TikiQuest1",      L = 1, Mob = "Isle Outlaw",          QPos = Vector3.new(-16547, 55, -173), MPos = Vector3.new(-16442, 116, -264) },
+    },
+}
+
+local function GetBestQuest()
+    local list = FarmQuests[game.PlaceId] or FarmQuests[7449423635]
+    local myLvl = GetPlayerLevel(LocalPlayer) or 1
+    local best = list[1]
+    for _, q in ipairs(list) do
+        if myLvl >= q.Min then
+            best = q
+        end
+    end
+    return best
+end
+
+local function EquipToolByType(toolType)
+    local char = LocalPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not char or not hum then return nil end
+
+    for _, t in ipairs(char:GetChildren()) do
+        if t:IsA("Tool") and t.ToolTip == toolType then
+            return t
+        end
+    end
+    for _, t in ipairs(LocalPlayer.Backpack:GetChildren()) do
+        if t:IsA("Tool") and t.ToolTip == toolType then
+            pcall(function() hum:EquipTool(t) end)
+            return t
+        end
+    end
+    return nil
+end
+
+local function FindNearestMob(mobName)
+    local enemies = Workspace:FindFirstChild("Enemies")
+    if not enemies then return nil end
+    local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    local bestMob, bestDist = nil, math.huge
+    for _, m in ipairs(enemies:GetChildren()) do
+        if (not mobName or m.Name == mobName) then
+            local hum = m:FindFirstChildOfClass("Humanoid")
+            local root = m:FindFirstChild("HumanoidRootPart")
+            if hum and root and hum.Health > 0 then
+                local d = myRoot and (root.Position - myRoot.Position).Magnitude or 0
+                if d < bestDist then
+                    bestDist = d
+                    bestMob = m
+                end
+            end
+        end
+    end
+    return bestMob
+end
+
+local function FlyStepTo(destPos, dt)
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not root or not hum or hum.Health <= 0 then return false end
+
+    hum.PlatformStand = true
+    SetCharacterNoclip(char, true)
+    root.AssemblyLinearVelocity = Vector3.zero
+    root.AssemblyAngularVelocity = Vector3.zero
+
+    local diff = destPos - root.Position
+    local dist = diff.Magnitude
+    if dist <= 6 then
+        root.CFrame = CFrame.new(destPos) * root.CFrame.Rotation
+        return true
+    end
+    local step = math.min(State.TweenSpeed * math.clamp(dt, 0.01, 0.06), dist)
+    root.CFrame = CFrame.new(root.Position + (diff.Unit * step)) * root.CFrame.Rotation
+    return false
+end
+
+local LastAttackTick = 0
+local SkillKeys = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.V }
+local SkillIdx = 1
+
+local function PerformFastAttack(tool)
+    local now = os.clock()
+    if (now - LastAttackTick) < (State.FastAttack and 0.12 or 0.35) then return end
+    LastAttackTick = now
+    if tool then
+        pcall(function() tool:Activate() end)
+    end
+    pcall(function()
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton1(Vector2.new(0, 0))
+    end)
+end
+
+local function CastMasterySkill()
+    local vim = game:GetService("VirtualInputManager")
+    local key = SkillKeys[SkillIdx]
+    SkillIdx = (SkillIdx % #SkillKeys) + 1
+    pcall(function()
+        vim:SendKeyEvent(true, key, false, game)
+        task.wait(0.05)
+        vim:SendKeyEvent(false, key, false, game)
+    end)
+end
+
+local BoneMobs = {
+    ["Reborn Skeleton"] = true,
+    ["Living Zombie"] = true,
+    ["Demonic Soul"] = true,
+    ["Posessed Mummy"] = true,
+}
+local BoneCenterPos = Vector3.new(-9515, 164, 5786)
+local LastRandomBoneTick = 0
+
+local function FindNearestBoneMob()
+    local enemies = Workspace:FindFirstChild("Enemies")
+    if not enemies then return nil end
+    local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    local bestMob, bestDist = nil, math.huge
+    for _, m in ipairs(enemies:GetChildren()) do
+        if BoneMobs[m.Name] then
+            local hum = m:FindFirstChildOfClass("Humanoid")
+            local root = m:FindFirstChild("HumanoidRootPart")
+            if hum and root and hum.Health > 0 then
+                local d = myRoot and (root.Position - myRoot.Position).Magnitude or 0
+                if d < bestDist then
+                    bestDist = d
+                    bestMob = m
+                end
+            end
+        end
+    end
+    return bestMob
+end
+
+local LastSeaTravelTick = 0
+local function CheckAutoSeaTravel(now)
+    if (now - LastSeaTravelTick) < 5 then return false end
+    local myLvl = GetPlayerLevel(LocalPlayer) or 1
+    local comm = GetCommRemote()
+    if not comm then return false end
+
+    -- In Sea 1 (2753915549) or Sea 2 (4442272183), auto-travel to Sea 3 if Lv >= 1500
+    if game.PlaceId ~= 7449423635 and myLvl >= 1500 then
+        LastSeaTravelTick = now
+        pcall(function() comm:InvokeServer("TravelZou") end)
+        return true
+    end
+    -- In Sea 1, auto-travel to Sea 2 if 700 <= Lv < 1500
+    if game.PlaceId == 2753915549 and myLvl >= 700 then
+        LastSeaTravelTick = now
+        pcall(function() comm:InvokeServer("TravelDressrosa") end)
+        return true
+    end
+    return false
+end
+
+task.spawn(function()
+    local lastStep = os.clock()
+    while not State.Unloaded do
+        local now = os.clock()
+        local dt = now - lastStep
+        lastStep = now
+
+        if State.AutoRandomBone and (now - LastRandomBoneTick) > 2.5 then
+            LastRandomBoneTick = now
+            local comm = GetCommRemote()
+            if comm then
+                pcall(function() comm:InvokeServer("Bones", "Buy", 1, 1) end)
+            end
+        end
+
+        if State.AutoFarmLevel or State.AutoFarmMastery or State.AutoBone then
+            if (State.AutoFarmLevel or State.AutoBone) and CheckAutoSeaTravel(now) then
+                task.wait(2)
+            end
+            local char = LocalPlayer.Character
+            local root = char and char:FindFirstChild("HumanoidRootPart")
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+            if char and root and hum and hum.Health > 0 then
+                -- Ensure Buso Aura is active while farming
+                if not char:FindFirstChild("HasBuso") then
+                    local comm = GetCommRemote()
+                    if comm then pcall(function() comm:InvokeServer("Buso") end) end
+                end
+
+                if State.AutoBone then
+                    local mob = FindNearestBoneMob()
+                    if mob then
+                        local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                        local mHum = mob:FindFirstChildOfClass("Humanoid")
+                        if mRoot and mHum and mHum.Health > 0 then
+                            if State.BringMobs then
+                                local enemies = Workspace:FindFirstChild("Enemies")
+                                if enemies then
+                                    for _, other in ipairs(enemies:GetChildren()) do
+                                        if other ~= mob and BoneMobs[other.Name] then
+                                            local oRoot = other:FindFirstChild("HumanoidRootPart")
+                                            local oHum = other:FindFirstChildOfClass("Humanoid")
+                                            if oRoot and oHum and oHum.Health > 0 and (oRoot.Position - mRoot.Position).Magnitude <= 350 then
+                                                oRoot.CanCollide = false
+                                                oRoot.CFrame = mRoot.CFrame
+                                                oHum.WalkSpeed = 0
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+
+                            FlyStepTo(mRoot.Position + Vector3.new(0, State.FarmHeight, 0), dt)
+
+                            local hpPct = (mHum.Health / math.max(mHum.MaxHealth, 1)) * 100
+                            if State.AutoFarmMastery and hpPct <= State.MasteryKillHP then
+                                local mTool = EquipToolByType(State.MasteryWeapon)
+                                PerformFastAttack(mTool)
+                                CastMasterySkill()
+                            else
+                                local fTool = EquipToolByType(State.FarmWeapon)
+                                PerformFastAttack(fTool)
+                            end
+                        end
+                    else
+                        FlyStepTo(BoneCenterPos + Vector3.new(0, State.FarmHeight, 0), dt)
+                    end
+                else
+                    local q = GetBestQuest()
+                    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+                    local mainGui = pg and pg:FindFirstChild("Main")
+                    local questFrame = mainGui and mainGui:FindFirstChild("Quest")
+                    local hasQuest = questFrame and questFrame.Visible
+
+                    if State.AutoFarmLevel and not hasQuest then
+                        local arrived = FlyStepTo(q.QPos + Vector3.new(0, 4, 0), dt)
+                        if arrived then
+                            local comm = GetCommRemote()
+                            if comm then
+                                pcall(function() comm:InvokeServer("StartQuest", q.Q, q.L) end)
+                            end
+                            task.wait(0.25)
+                        end
+                    else
+                        local targetMobName = State.AutoFarmLevel and q.Mob or nil
+                        local mob = FindNearestMob(targetMobName)
+                        if mob then
+                            local mRoot = mob:FindFirstChild("HumanoidRootPart")
+                            local mHum = mob:FindFirstChildOfClass("Humanoid")
+                            if mRoot and mHum and mHum.Health > 0 then
+                                if State.BringMobs then
+                                    local enemies = Workspace:FindFirstChild("Enemies")
+                                    if enemies then
+                                        for _, other in ipairs(enemies:GetChildren()) do
+                                            if other ~= mob and other.Name == mob.Name then
+                                                local oRoot = other:FindFirstChild("HumanoidRootPart")
+                                                local oHum = other:FindFirstChildOfClass("Humanoid")
+                                                if oRoot and oHum and oHum.Health > 0 and (oRoot.Position - mRoot.Position).Magnitude <= 250 then
+                                                    oRoot.CanCollide = false
+                                                    oRoot.CFrame = mRoot.CFrame
+                                                    oHum.WalkSpeed = 0
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+
+                                FlyStepTo(mRoot.Position + Vector3.new(0, State.FarmHeight, 0), dt)
+
+                                local hpPct = (mHum.Health / math.max(mHum.MaxHealth, 1)) * 100
+                                if State.AutoFarmMastery and hpPct <= State.MasteryKillHP then
+                                    local mTool = EquipToolByType(State.MasteryWeapon)
+                                    PerformFastAttack(mTool)
+                                    CastMasterySkill()
+                                else
+                                    local fTool = EquipToolByType(State.FarmWeapon)
+                                    PerformFastAttack(fTool)
+                                end
+                            end
+                        elseif State.AutoFarmLevel then
+                            FlyStepTo(q.MPos + Vector3.new(0, State.FarmHeight, 0), dt)
+                        end
+                    end
+                end
+            end
+        end
+
+        RunService.Heartbeat:Wait()
+    end
+end)
