@@ -24,27 +24,20 @@ HWID_RESET_COOLDOWN_SEC = 86400  # 24 hours
 
 
 # ============================================================================
-# 2. PERSISTENT DATABASE PROXY (PostgreSQL via DATABASE_URL or SQLite fallback)
+# 2. PERSISTENT DATABASE PROXY (Fresh connection per query — safe for Neon idle)
 # ============================================================================
 class _DBProxy:
-    def __init__(self):
-        self._db = None
-
-    def _ensure(self):
-        if self._db is None:
-            self._db = get_db()
-        return self._db
-
     def execute(self, sql: str, params: tuple = ()):
+        db = get_db()
         try:
-            return self._ensure().execute(sql, params)
-        except Exception:
-            self._db = get_db()
-            return self._db.execute(sql, params)
+            res = db.execute(sql, params)
+            db.commit()
+            return res
+        finally:
+            db.close()
 
     def commit(self) -> None:
-        if self._db is not None:
-            self._db.commit()
+        pass
 
 
 DB = _DBProxy()

@@ -351,14 +351,14 @@ State = {
     -- Targeting
     AimEnabled = false,
     SilentRedirect = false,
-    AimMode = "FOV", -- "FOV" | "Closest"
+    AimMode = "Closest", -- "Closest" (360 deg anywhere) | "FOV"
     AimPart = "HumanoidRootPart",
     FOVRadius = 140,
     ShowFOV = true,
     Smoothness = 0.25,
     Prediction = true,
     ProjectileSpeed = 350,
-    MaxDistance = 750,
+    MaxDistance = 1500,
     WallCheck = false,
     TeamCheck = true,
     IgnoreSafeZone = true,
@@ -517,16 +517,23 @@ local function InstallHooks()
                 local part = CurrentTarget.Character:FindFirstChild(State.AimPart)
                     or CurrentTarget.Character:FindFirstChild("HumanoidRootPart")
                 if part and (method == "FireServer" or method == "InvokeServer") then
+                    local aimPos = part.Position + (part.AssemblyLinearVelocity * 0.08)
+                    local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
                     local args = { ... }
                     local modified = false
                     for i, v in ipairs(args) do
                         if typeof(v) == "Vector3" then
-                            if (v - Camera.CFrame.Position).Magnitude > 5 then
-                                args[i] = part.Position
+                            if v.Magnitude > 0.01 and v.Magnitude <= 1.05 and myRoot then
+                                -- Direction vector
+                                args[i] = (aimPos - myRoot.Position).Unit
+                                modified = true
+                            elseif v.Magnitude > 1.05 then
+                                -- World position vector
+                                args[i] = aimPos
                                 modified = true
                             end
                         elseif typeof(v) == "CFrame" then
-                            args[i] = CFrame.new(v.Position, part.Position)
+                            args[i] = CFrame.new(aimPos)
                             modified = true
                         end
                     end
@@ -542,14 +549,18 @@ local function InstallHooks()
         OriginalIndex = hookmetamethod(game, "__index", newcclosure(function(self, key)
             if not State.Unloaded and State.SilentRedirect and CurrentTarget and CurrentTarget.Character then
                 local caller = typeof(checkcaller) == "function" and checkcaller() or false
-                if not caller and self:IsA("Mouse") and (key == "Hit" or key == "Target") then
+                if not caller and self:IsA("Mouse") and (key == "Hit" or key == "Target" or key == "UnitRay") then
                     local part = CurrentTarget.Character:FindFirstChild(State.AimPart)
                         or CurrentTarget.Character:FindFirstChild("HumanoidRootPart")
                     if part then
+                        local aimPos = part.Position + (part.AssemblyLinearVelocity * 0.08)
                         if key == "Hit" then
-                            return part.CFrame
+                            return CFrame.new(aimPos)
                         elseif key == "Target" then
                             return part
+                        elseif key == "UnitRay" then
+                            local origin = (LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") and LocalPlayer.Character.HumanoidRootPart.Position) or Camera.CFrame.Position
+                            return Ray.new(origin, (aimPos - origin).Unit)
                         end
                     end
                 end
@@ -1855,17 +1866,12 @@ AddConnection(RunService.RenderStepped:Connect(function()
 
     local now = os.clock()
 
-    -- FOV Circle
-    local center = Vector2.new(Camera.ViewportSize.X * 0.5, Camera.ViewportSize.Y * 0.5)
+    -- Always use native ScreenGui UIFOVCircle so it renders 100% on both Mobile and PC
     if FOVCircleDrawing then
-        FOVCircleDrawing.Visible = State.ShowFOV
-        FOVCircleDrawing.Position = center
-        FOVCircleDrawing.Radius = State.FOVRadius
-        UIFOVCircle.Visible = false
-    else
-        UIFOVCircle.Visible = State.ShowFOV
-        UIFOVCircle.Size = UDim2.new(0, State.FOVRadius * 2, 0, State.FOVRadius * 2)
+        FOVCircleDrawing.Visible = false
     end
+    UIFOVCircle.Visible = State.ShowFOV
+    UIFOVCircle.Size = UDim2.new(0, State.FOVRadius * 2, 0, State.FOVRadius * 2)
 
     -- Target HUD
     if State.ShowTargetHUD and CurrentTarget and CurrentTarget.Character then

@@ -74,12 +74,6 @@ def render_home(token: str, generated_key: str = "", generated_label: str = "", 
             </div>
             """
         else:
-            loader = (
-                "repeat task.wait() until game:IsLoaded() and game.Players.LocalPlayer\n"
-                f'getgenv().Key = "{safe_key}"\n'
-                'getgenv().AutoTeam = "Pirates"\n'
-                f'return loadstring(game:HttpGet("{html.escape(SCRIPT_RAW_URL)}"))()'
-            )
             key_block = f"""
             <div class="card result">
                 <div class="label">{lbl}</div>
@@ -87,9 +81,7 @@ def render_home(token: str, generated_key: str = "", generated_label: str = "", 
                     <code id="keyVal">{safe_key}</code>
                     <button type="button" onclick="copyText('keyVal', this)">Copy Key</button>
                 </div>
-                <div class="label" style="margin-top:14px;">Loader Script</div>
-                <pre id="loaderVal">{html.escape(loader)}</pre>
-                <button type="button" class="secondary" onclick="copyText('loaderVal', this)">Copy Loader</button>
+                <p style="margin:10px 0 0;font-size:12px;">Dán Key này vào nút <b>Redeem Key</b> trên Discord Bot, rồi bấm <b>Get Script / Keys</b> để nhận script.</p>
             </div>
             """
 
